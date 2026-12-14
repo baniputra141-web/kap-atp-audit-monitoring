@@ -60,7 +60,7 @@ tr[id^=kkp-]{scroll-margin-top:90px}@keyframes flash{0%,60%{background:#fff3b0}1
  </div>
 </main>
 </div>
-<div class="modalback" id="modalback" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="modalhead"><h2 id="modalTitle">Tambah data</h2><button class="close" onclick="closeModal()">×</button></div><form id="dataForm" onsubmit="saveForm(event)"><div class="form" id="formFields"></div><div class="modalfoot"><button type="button" class="btn danger editonly hidden" id="delBtn" onclick="delFromModal()" style="margin-right:auto">Hapus</button><button type="button" class="btn" onclick="closeModal()">Tutup</button><button class="btn primary editonly" type="submit">Simpan data</button></div></form></div></div>
+<div class="modalback" id="modalback" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="modalhead"><h2 id="modalTitle">Tambah data</h2><button class="close" onclick="closeModal()">×</button></div><form id="dataForm" onsubmit="saveForm(event)"><div class="form" id="formFields"></div><div class="modalfoot"><button type="button" class="btn danger editonly hidden" id="delBtn" onclick="delFromModal()" style="margin-right:auto">Hapus</button><button type="button" class="btn" onclick="closeModal()">Tutup</button><button type="button" class="btn primary editonly" type="submit">Simpan data</button></div></form></div></div>
 <div class="cfback" id="cfback" onclick="if(event.target===this)cfClose(false)"><div class="cfbox"><button class="cfx" onclick="cfClose(false)">×</button><div class="cfmsg" id="cfMsg"></div><div class="cfbtns"><button type="button" id="cfOk" onclick="cfClose(true)"></button><button type="button" id="cfNo" onclick="cfClose(false)"></button></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -93,221 +93,114 @@ const akunList=j=>j==='Pemerintah'?AKUN_PEMERINTAH:AKUN_SWASTA;
 const jenisPill=j=>j?esc(j):'—';
 let data={kkp:[],dokumen:[]}, edit={type:null,id:null};
 try{const saved=localStorage.getItem('datamonitoringKAPATP');if(saved)data=JSON.parse(saved)}catch(e){}
-data.kkp=data.kkp||[];data.dokumen=data.dokumen||[];
-
+data.kkp=data.kkp||[];data.dokumen=data.dokumen||[];data.kkp.forEach(x=>{x.name=normAkun(x.name);if(x.status!=='Selesai')x.status='Sedang dalam proses'});data.dokumen.forEach(x=>{if(x.account)x.account=normAkun(x.account)});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-let toastTimer=null;
-function toast(msg){const el=$('toast');el.textContent=msg;el.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.display='none',2600)}
-function saveData(){try{localStorage.setItem('datamonitoringKAPATP',JSON.stringify(data))}catch(e){}}
-
-const TITLES={dashboard:'Dashboard',kkp:'Monitoring KKP',dokumen:'Dokumen yang Perlu Tindak Lanjut',tindak:'Tindak Lanjut'};
-function showPage(page){
- document.querySelectorAll('.nav').forEach(a=>a.classList.toggle('active',a.dataset.page===page));
- document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id==='page-'+page));
- $('crumb').textContent=TITLES[page]||'Dashboard';
- renderAll();
-}
+const today=()=>new Date().toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'});
+function persist(){localStorage.setItem('datamonitoringKAPATP',JSON.stringify(data));renderAll()}
+function toast(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';setTimeout(()=>t.style.display='none',2300)}
+function showPage(p){if(!me)return;document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));document.getElementById('page-'+p).classList.add('active');document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===p));document.getElementById('crumb').textContent=({dashboard:'Dashboard',kkp:'Monitoring KKP',dokumen:'Dokumen yang Perlu Tindak Lanjut',tindak:'Tindak Lanjut'})[p];renderAll()}
 document.querySelectorAll('.nav').forEach(a=>a.addEventListener('click',()=>showPage(a.dataset.page)));
-
-let cfResolver=null;
-function cfAsk(msg,okText='Ya',noText='Batal',danger=false){
- $('cfMsg').innerHTML=msg;
- const ok=$('cfOk'),no=$('cfNo');
- ok.textContent=okText; no.textContent=noText;
- ok.className='btn cf '+(danger?'cfred':'cfgreen');
- no.className='btn cf cfgray';
- $('cfback').classList.add('show');
- return new Promise(res=>{cfResolver=res});
-}
-function cfClose(v){$('cfback').classList.remove('show');if(cfResolver){cfResolver(v);cfResolver=null}}
-
-function renderClients(){
- const jenisFilter=$('dashJenis').value;
- const clients={};
- data.kkp.forEach(k=>{
-  const name=(k.klien||'').trim();
-  if(!name)return;
-  if(!clients[name])clients[name]={name,jenis:k.jenis||'',total:0,done:0,docsTotal:0,docsUploaded:0};
-  if(k.jenis&&!clients[name].jenis)clients[name].jenis=k.jenis;
-  clients[name].total++;
-  if(k.status==='Selesai')clients[name].done++;
- });
- data.dokumen.forEach(d=>{
-  const name=(d.klien||'').trim();
-  if(!name)return;
-  if(!clients[name])clients[name]={name,jenis:'',total:0,done:0,docsTotal:0,docsUploaded:0};
-  clients[name].docsTotal++;
-  if(d.fileName)clients[name].docsUploaded++;
- });
- const list=Object.values(clients).filter(c=>!jenisFilter||c.jenis===jenisFilter);
- $('clientEmpty').classList.toggle('hidden',list.length>0);
- $('clientRows').innerHTML=list.map(c=>{
-  const proses=c.total-c.done;
-  const pct=c.total?Math.round((c.done/c.total)*100):0;
-  return `<tr><td><strong>${esc(c.name)}</strong></td><td>${jenisPill(c.jenis)}</td><td>${c.total}</td><td>${c.done}</td><td>${proses}</td><td><div class="progressrow" style="margin:0 0 4px"><span>${pct}%</span></div><div class="track"><div class="fill green" style="width:${pct}%"></div></div></td><td>${c.docsUploaded} / ${c.docsTotal}</td></tr>`;
- }).join('');
-}
-
-function renderDashboard(){
- renderClients();
- const total=data.kkp.length;
- const done=data.kkp.filter(k=>k.status==='Selesai').length;
- const inProc=total-done;
- const pendingDocs=data.dokumen.filter(d=>!d.fileName).length;
- $('totalKkp').textContent=total;
- $('inKkp').textContent=inProc;
- $('doneKkp').textContent=done;
- $('pendingDocs').textContent=pendingDocs;
-
- const pDone=total?Math.round((done/total)*100):0;
- const pIn=total?100-pDone:0;
- $('kkpStack').innerHTML=total
-  ?`<div style="width:${pDone}%;background:#20a36b">${pDone>=12?pDone+'%':''}</div><div style="width:${pIn}%;background:#2563eb">${pIn>=12?pIn+'%':''}</div>`
-  :`<div style="width:100%;background:#e2e8f0;color:#64748b">0%</div>`;
- $('kkpLegend').innerHTML=`<span><i class="dot" style="background:#20a36b"></i>Selesai (${done})</span><span><i class="dot" style="background:#2563eb"></i>Sedang dalam proses (${inProc})</span>`;
-
- const att=data.dokumen.filter(d=>!d.fileName);
- $('attentionEmpty').classList.toggle('hidden',att.length>0);
- $('attentionRows').innerHTML=att.map(d=>`<tr><td><strong>${esc(d.nama)}</strong></td><td>${esc(d.klien||'-')}</td><td>${esc(normAkun(d.akun)||'-')}</td><td>${esc(d.pic||'-')}</td><td>${esc(d.catatan||'-')}</td></tr>`).join('');
-}
-
-function populateClientFilter(){
- const sel=$('filterKlien');
- if(!sel)return;
- const cur=sel.value;
- const names=[...new Set(data.kkp.map(k=>(k.klien||'').trim()).filter(Boolean))];
- sel.innerHTML='<option value="">Semua klien</option>'+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
- sel.value=names.includes(cur)?cur:'';
-}
-
-function renderTables(){
- populateClientFilter();
- const qK=($('searchKkp')?.value||'').toLowerCase();
- const fJ=$('filterJenis')?.value||'';
- const fKl=$('filterKlien')?.value||'';
- const fSt=$('filterKkp')?.value||'';
- const kList=data.kkp.filter(k=>{
-  if(fJ&&k.jenis!==fJ)return false;
-  if(fKl&&k.klien!==fKl)return false;
-  if(fSt&&k.status!==fSt)return false;
-  if(qK&&![k.klien,k.akun,k.pic,k.catatan].some(v=>String(v||'').toLowerCase().includes(qK)))return false;
-  return true;
- });
- $('kkpEmpty').classList.toggle('hidden',kList.length>0);
- $('kkpRows').innerHTML=kList.map(k=>{
-  const isDone=k.status==='Selesai';
-  return `<tr id="kkp-${esc(k.id)}"><td><strong>${esc(k.klien||'-')}</strong></td><td>${jenisPill(k.jenis)}</td><td>${esc(normAkun(k.akun)||'-')}</td><td>${esc(k.pic||'-')}</td><td><select class="statusel ${isDone?'p-green':'p-amber'}" ${canEdit()?'':'disabled'} onchange="setKkpStatus('${esc(k.id)}',this.value)"><option value="Sedang dalam proses" ${!isDone?'selected':''}>Sedang dalam proses</option><option value="Selesai" ${isDone?'selected':''}>Selesai</option></select></td><td>${esc(k.catatan||'-')}</td><td class="editonly"><button class="action" onclick="openModal('kkp','${esc(k.id)}')">Edit</button></td><td><button class="action ${isDone?'done':''}" ${canEdit()?'':'disabled'} onclick="toggleKkpDone('${esc(k.id)}')">${isDone?'✓ Selesai':'Tandai selesai'}</button></td></tr>`;
- }).join('');
-
- const qD=($('searchDoc')?.value||'').toLowerCase();
- const fD=$('filterDoc')?.value||'';
- const dList=data.dokumen.filter(d=>{
-  if(fD==='belum'&&d.fileName)return false;
-  if(fD==='sudah'&&!d.fileName)return false;
-  if(qD&&![d.nama,d.klien,d.akun,d.pic,d.catatan].some(v=>String(v||'').toLowerCase().includes(qD)))return false;
-  return true;
- });
- $('docEmpty').classList.toggle('hidden',dList.length>0);
- $('docRows').innerHTML=dList.map(d=>`<tr><td><strong>${esc(d.nama)}</strong></td><td>${esc(d.klien||'-')}</td><td>${esc(normAkun(d.akun)||'-')}</td><td>${esc(d.pic||'-')}</td><td>${esc(d.catatan||'-')}</td><td>${d.fileName?`<button class="btn small" onclick="openFile('${esc(d.id)}')">⬇ ${esc(d.fileName)}</button>`:''} ${canEdit()?`<label class="btn small" style="cursor:pointer">↑ Upload<input type="file" style="display:none" onchange="uploadDocFile('${esc(d.id)}',this)"></label>`:'<span style="color:var(--muted);font-size:11px">Belum diupload</span>'}</td><td class="editonly"><button class="action" onclick="openModal('dokumen','${esc(d.id)}')">Edit</button></td></tr>`).join('');
-
- const openKkp=data.kkp.filter(k=>k.status!=='Selesai');
- $('followKkp').innerHTML=openKkp.length?openKkp.map(k=>`<div style="padding:10px 0;border-bottom:1px solid #edf0f4"><strong>${esc(k.klien||'-')}</strong> · ${esc(normAkun(k.akun)||'-')}<div style="color:var(--muted);font-size:11px">PIC: ${esc(k.pic||'-')} · ${esc(k.catatan||'Belum ada catatan')}</div></div>`).join(''):`<div class="empty"><b>Semua KKP selesai</b>Tidak ada KKP dalam proses.</div>`;
-
- const openDoc=data.dokumen.filter(d=>!d.fileName);
- $('followDoc').innerHTML=openDoc.length?openDoc.map(d=>`<div style="padding:10px 0;border-bottom:1px solid #edf0f4"><strong>${esc(d.nama)}</strong> · ${esc(d.klien||'-')}<div style="color:var(--muted);font-size:11px">${esc(normAkun(d.akun)||'-')} · PIC: ${esc(d.pic||'-')}</div></div>`).join(''):`<div class="empty"><b>Semua dokumen sudah diupload</b>Tidak ada dokumen yang perlu ditindaklanjuti.</div>`;
-}
-
-function setKkpStatus(id,val){if(!canEdit())return;const item=data.kkp.find(x=>x.id===id);if(item){item.status=val;saveData();renderAll();toast('Status KKP diperbarui.')}}
-function toggleKkpDone(id){if(!canEdit())return;const item=data.kkp.find(x=>x.id===id);if(item){item.status=item.status==='Selesai'?'Sedang dalam proses':'Selesai';saveData();renderAll();toast('Status KKP diperbarui.')}}
-
-async function uploadDocFile(id,input){
- if(!canEdit())return;
- const file=input.files&&input.files[0];
- if(!file)return;
- try{
-  await putFile(id,file);
-  const item=data.dokumen.find(x=>x.id===id);
-  if(item){item.fileName=file.name;saveData();renderAll();toast('Dokumen berhasil diupload.')}
- }catch(e){toast('Gagal menyimpan file.')}
- input.value='';
-}
-
-function openModal(type,id=null){
- if(!canEdit())return;
- edit={type,id};
- const isKkp=type==='kkp';
- const rec=id?data[type].find(x=>x.id===id):null;
- $('modalTitle').textContent=rec?(isKkp?'Edit KKP':'Edit Dokumen'):(isKkp?'Tambah KKP':'Tambah Dokumen');
- $('delBtn').classList.toggle('hidden',!rec);
- if(isKkp){
-  const curJenis=rec?.jenis||'Swasta';
-  $('formFields').innerHTML=`
-   <div class="field"><label>Nama Klien</label><input name="klien" value="${esc(rec?.klien||'')}" required></div>
-   <div class="field"><label>Jenis Klien</label><select name="jenis">${JENIS.map(j=>`<option ${curJenis===j?'selected':''}>${j}</option>`).join('')}</select></div>
-   <div class="field"><label>Nama Akun / KKP</label><input name="akun" list="akunOpts" value="${esc(rec?.akun||'')}" required><datalist id="akunOpts">${AKUN.map(a=>`<option value="${esc(a)}">`).join('')}</datalist></div>
-   <div class="field"><label>Penanggung Jawab</label><input name="pic" value="${esc(rec?.pic||'')}"></div>
-   <div class="field full"><label>Status Pengerjaan</label><select name="status">${KKP_STATUS.map(s=>`<option ${(rec?.status||'Sedang dalam proses')===s?'selected':''}>${s}</option>`).join('')}</select></div>
-   <div class="field full"><label>Catatan</label><textarea name="catatan">${esc(rec?.catatan||'')}</textarea></div>`;
- }else{
-  $('formFields').innerHTML=`
-   <div class="field"><label>Nama Dokumen</label><input name="nama" value="${esc(rec?.nama||'')}" required></div>
-   <div class="field"><label>Nama Klien</label><input name="klien" value="${esc(rec?.klien||'')}" required></div>
-   <div class="field"><label>Nama Akun / KKP</label><input name="akun" value="${esc(rec?.akun||'')}"></div>
-   <div class="field"><label>Penanggung Jawab</label><input name="pic" value="${esc(rec?.pic||'')}"></div>
-   <div class="field full"><label>Catatan / Tindak Lanjut</label><textarea name="catatan">${esc(rec?.catatan||'')}</textarea></div>`;
- }
- $('modalback').classList.add('show');
-}
-function closeModal(){$('modalback').classList.remove('show');edit={type:null,id:null}}
-
-function saveForm(e){
- e.preventDefault();
- if(!canEdit())return;
- const fd=new FormData(e.target);
- const obj=Object.fromEntries(fd.entries());
- if(edit.id){
-  const idx=data[edit.type].findIndex(x=>x.id===edit.id);
-  if(idx>-1)data[edit.type][idx]={...data[edit.type][idx],...obj};
- }else{
-  data[edit.type].push({id:uid(),...obj});
- }
- saveData();
- closeModal();
- renderAll();
- toast('Data tersimpan.');
-}
-
-async function delFromModal(){
- if(!canEdit()||!edit.id)return;
- const ok=await cfAsk('Yakin ingin menghapus data ini?','Hapus','Batal',true);
- if(!ok)return;
- if(edit.type==='dokumen'){try{await delFile(edit.id)}catch(e){}}
- data[edit.type]=data[edit.type].filter(x=>x.id!==edit.id);
- saveData();
- closeModal();
- renderAll();
- toast('Data dihapus.');
-}
-
-function exportData(){
- const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
- const url=URL.createObjectURL(blob);
- const a=document.createElement('a');
- a.href=url;
- a.download='monitoring-kkp-kap-atp.json';
- a.click();
- setTimeout(()=>URL.revokeObjectURL(url),3000);
- toast('Data diekspor.');
-}
-
-function renderAll(){renderDashboard();renderTables()}
-
-try{
- const savedUser=sessionStorage.getItem('sessKAP');
- if(savedUser){const f=USERS.find(x=>x.u===savedUser);if(f){me=f;applyRole();}}
-}catch(e){}
-renderAll();
+function pill(s,type){let c='p-blue';if(type==='kkp'){c=s==='Selesai'?'p-green':s==='Sedang dalam proses'?'p-amber':'p-red'}else{c=s==='Sudah diterima'?'p-green':s==='Sudah diminta tetapi belum diterima'?'p-amber':'p-blue'}return `<span class="pill ${c}">${esc(s)}</span>`}
+function openModal(type,id=null){if(type==='kkp')return openKkp(id);if(!canEdit())return;return openDoc(id)}
+function openDoc(id){edit={type:'dokumen',id};let it=id?data.dokumen.find(x=>x.id===id):{},j=it.jenis||'Swasta',manual=!!it.account&&!akunList(j).includes(it.account);$('modalTitle').textContent=(id?'Ubah':'Tambah')+' dokumen';$('delBtn').classList.add('hidden');
+$('formFields').innerHTML=`<div class="field full"><label>Nama dokumen *</label><input name="name" value="${esc(it.name||'')}" required placeholder="Masukkan nama dokumen"></div>
+<div class="field"><label>Nama klien *</label><input name="client" id="fClient" value="${esc(it.client||'')}" list="clientList" required placeholder="Ketik nama klien" oninput="autoJenis()"></div>
+<div class="field"><label>Jenis klien</label><select name="jenis" id="fJenis" onchange="fillAkun()">${JENIS.map(v=>`<option ${v===j?'selected':''}>${v}</option>`).join('')}</select></div>
+<div class="field full"><label>Nama akun / KKP *</label><select id="fAkun" onchange="toggleManual()"></select></div>
+<div class="field full hidden" id="manualBox"><label>Nama akun (isi manual) *</label><input id="fManual" placeholder="Tuliskan nama akun / KKP"></div>
+<div class="field full"><label>Penanggung jawab</label><input name="owner" value="${esc(it.owner||'')}" placeholder="Masukkan penanggung jawab"></div>
+<div class="field full"><label>Catatan / tindak lanjut</label><textarea name="note" placeholder="Tuliskan catatan jika diperlukan...">${esc(it.note||'')}</textarea></div>
+<div class="field full"><label>Upload dokumen</label><input type="file" id="fFile">${it.fileName?`<small style="color:var(--muted)">File saat ini: ${esc(it.fileName)}. Pilih file baru untuk menggantinya.</small>`:''}</div>${clientDL()}`;
+fillAkun(manual?LAINNYA:it.account,manual?it.account:undefined);$('modalback').classList.add('show')}
+function clients(){return [...new Set([...data.kkp,...data.dokumen].map(x=>(x.client||'').trim()).filter(Boolean))].sort()}
+function clientDL(){return `<datalist id="clientList">${clients().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`}
+function openKkp(id){if(!id&&!canEdit())return;edit={type:'kkp',id};let it=id?data.kkp.find(x=>x.id===id):{},j=it.jenis||'Swasta',manual=!!it.name&&!akunList(j).includes(it.name),d=id?'disabled':'';$('modalTitle').textContent=id?(canEdit()?'Edit catatan KKP':'Detail KKP'):'Tambah data KKP';$('delBtn').classList.toggle('hidden',!id);
+$('formFields').innerHTML=`${id?'<div class="field full" style="font-size:11px;color:var(--muted)">'+(canEdit()?'Hanya catatan / tindak lanjut yang dapat diubah.':'Mode lihat saja.')+'</div>':''}<div class="field full"><label>Nama klien *</label><input name="client" id="fClient" value="${esc(it.client||'')}" list="clientList" required placeholder="Ketik nama klien" oninput="autoJenis()" ${d}></div>
+<div class="field"><label>Jenis klien</label><select name="jenis" id="fJenis" onchange="fillAkun()" ${d}>${JENIS.map(v=>`<option ${v===j?'selected':''}>${v}</option>`).join('')}</select></div>
+<div class="field"><label>Penanggung jawab</label><input name="owner" value="${esc(it.owner||'')}" placeholder="Masukkan penanggung jawab" ${d}></div>
+<div class="field full"><label>Nama akun / KKP *</label><select id="fAkun" onchange="toggleManual()" ${d}></select></div>
+<div class="field full hidden" id="manualBox"><label>Nama akun (isi manual) *</label><input id="fManual" placeholder="Tuliskan nama akun / KKP" ${d}></div>
+<div class="field full"><label>Catatan / tindak lanjut</label><textarea name="note" ${canEdit()?'':'disabled'} placeholder="Tuliskan catatan jika diperlukan...">${esc(it.note||'')}</textarea></div>${clientDL()}`;
+fillAkun(manual?LAINNYA:it.name,manual?it.name:undefined);$('modalback').classList.add('show')}
+function fillAkun(sel,manual){let l=akunList($('fJenis').value),el=$('fAkun'),cur=sel||el.value;if(!l.includes(cur))cur=l[0];el.innerHTML=l.map(v=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${v===LAINNYA?'Lainnya (isi manual)':esc(v)}</option>`).join('');if(manual!==undefined)$('fManual').value=manual;toggleManual()}
+function toggleManual(){$('manualBox').classList.toggle('hidden',$('fAkun').value!==LAINNYA)}
+function autoJenis(){let c=$('fClient').value.trim().toLowerCase(),m=[...data.kkp,...data.dokumen].find(x=>(x.client||'').toLowerCase()===c&&x.jenis);if(m&&$('fJenis').value!==m.jenis){$('fJenis').value=m.jenis;fillAkun()}}
+let cfRes=null;
+function askConfirm(msg,okText,okCls,noText,noCls){return new Promise(r=>{cfRes=r;$('cfMsg').innerHTML=msg;$('cfOk').textContent=okText;$('cfOk').className='btn cf '+okCls;$('cfNo').textContent=noText;$('cfNo').className='btn cf '+noCls;$('cfback').classList.add('show')})}
+function cfClose(v){$('cfback').classList.remove('show');if(cfRes){cfRes(v);cfRes=null}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('cfback').classList.contains('show'))cfClose(false)});
+async function markDone(id,el){let x=data.kkp.find(v=>v.id===id);if(!x)return;if(!canEdit()||!(await askConfirm(`Apakah pekerjaan <b>${esc(x.name)}</b> untuk <b>${esc(x.client||'klien ini')}</b> sudah sesuai dan siap ditandai selesai?<small>Status yang sudah selesai tidak dapat dikembalikan.</small>`,'Ya, Sudah Sesuai','cfgreen','Batal','cfgray'))){el.checked=false;return}x.status='Selesai';x.updated=today();persist();toast('KKP ditandai selesai')}
+async function delFromModal(){if(await removeItem(edit.type,edit.id))closeModal()}
+function gotoKkp(id){['searchKkp','filterKkp','filterJenis','filterKlien'].forEach(i=>{if($(i))$(i).value=''});showPage('kkp');let r=$('kkp-'+id);if(r){r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')}}
+function statusSel(x){return pill(x.status,'kkp')}
+function renderClients(){let fj=$('dashJenis').value,m={},g=c=>m[c]=m[c]||{jenis:'',t:0,d:0,p:0,b:0,dt:0,dr:0};data.kkp.forEach(x=>{let v=g(x.client||'(Tanpa klien)');if(x.jenis)v.jenis=x.jenis;v.t++;if(x.status==='Selesai')v.d++;else if(x.status==='Sedang dalam proses')v.p++;else v.b++});data.dokumen.forEach(x=>{let v=g(x.client||'(Tanpa klien)');if(x.jenis)v.jenis=x.jenis;v.dt++;if(x.fileName)v.dr++});
+let rows=Object.entries(m).filter(([c,v])=>!fj||v.jenis===fj).sort((a,b)=>a[0].localeCompare(b[0]));$('clientRows').innerHTML=rows.map(([c,v])=>{let p=v.t?Math.round(v.d/v.t*100):0,dp=v.dt?Math.round(v.dr/v.dt*100)+'% ('+v.dr+'/'+v.dt+')':'—';return `<tr><td><strong>${esc(c)}</strong></td><td>${jenisPill(v.jenis)}</td><td>${v.t}</td><td>${v.d}</td><td>${v.p+v.b}</td><td><div style="display:flex;align-items:center;gap:8px"><div class="track" style="flex:1;display:flex"><div style="width:${p}%;background:#20a36b"></div><div style="width:${v.t?100-p:0}%;background:#d69b25"></div></div><b>${p}%</b></div></td><td>${dp}</td></tr>`}).join('');$('clientEmpty').style.display=rows.length?'none':'block'}
+function closeModal(){document.getElementById('modalback').classList.remove('show')}
+async function saveForm(e){e.preventDefault();if(!canEdit())return;if(edit.type==='kkp'&&edit.id){let i=data.kkp.findIndex(x=>x.id===edit.id);data.kkp[i].note=new FormData(e.target).get('note')||'';data.kkp[i].updated=today();persist();closeModal();toast('Catatan diperbarui');return}let f=Object.fromEntries(new FormData(e.target).entries());f.client=(f.client||'').trim();let a=$('fAkun').value;a=a===LAINNYA?$('fManual').value.trim():a;if(!a){toast('Isi nama akun secara manual.');return}if(edit.type==='kkp')f.name=a;else f.account=a;
+let id=edit.id||Date.now().toString()+Math.random().toString(16).slice(2),file=edit.type==='dokumen'?$('fFile').files[0]:null;
+if(file){try{await putFile(id,file);f.fileName=file.name;f.fileSize=file.size}catch(err){toast('File gagal disimpan di browser ini.');return}}
+if(edit.id){let i=data[edit.type].findIndex(x=>x.id===edit.id);data[edit.type][i]={...data[edit.type][i],...f,updated:today()}}else{data[edit.type].push({id,...(edit.type==='kkp'?{status:KKP_STATUS[0]}:{}),...f,updated:today()})}persist();closeModal();toast('Data berhasil disimpan')}
+async function removeItem(type,id){if(!canEdit())return false;if(!(await askConfirm('Anda yakin akan menghapus data ini?','Hapus','cfred','Batal','cfgreen')))return false;if(type==='dokumen')delFile(id).catch(()=>{});data[type]=data[type].filter(x=>x.id!==id);persist();toast('Data dihapus');return true}
+function renderDashboard(){let k=data.kkp,d=data.dokumen,n=k.length,done=k.filter(x=>x.status==='Selesai').length,pr=n-done,up=d.filter(x=>x.fileName).length;$('totalKkp').textContent=n;$('inKkp').textContent=pr;$('doneKkp').textContent=done;$('pendingDocs').textContent=d.length-up;
+let sp=n?Math.round(done/n*100):0,pp=n?100-sp:0;$('kkpStack').innerHTML=n?`<div style="width:${done/n*100}%;background:#20a36b"></div><div style="width:${pr/n*100}%;background:#d69b25"></div>`:'';$('kkpLegend').innerHTML=`<span><i class="dot" style="background:#20a36b"></i>Selesai: ${done} KKP (${sp}%)</span><span><i class="dot" style="background:#d69b25"></i>Sedang dalam proses: ${pr} KKP (${pp}%)</span>`;
+let rows=d.filter(x=>!x.fileName);$('attentionRows').innerHTML=rows.map(x=>`<tr><td><strong>${esc(x.name)}</strong></td><td>${esc(x.client||'—')}</td><td>${esc(x.account||'—')}</td><td>${esc(x.owner||'—')}</td><td>${esc(x.note||'—')}</td></tr>`).join('');$('attentionEmpty').style.display=rows.length?'none':'block';renderClients()}
+function renderTables(){let kq=($('searchKkp')?.value||'').toLowerCase(),kf=$('filterKkp')?.value||'',kj=$('filterJenis')?.value||'',fk=$('filterKlien'),cur=fk.value;fk.innerHTML='<option value="">Semua klien</option>'+clients().map(c=>`<option ${c===cur?'selected':''}>${esc(c)}</option>`).join('');let kc=fk.value;let ks=data.kkp.filter(x=>(x.name+' '+x.owner+' '+(x.client||'')).toLowerCase().includes(kq)&&(!kf||x.status===kf)&&(!kj||x.jenis===kj)&&(!kc||x.client===kc));$('kkpRows').innerHTML=ks.map(x=>`<tr id="kkp-${x.id}"><td><strong>${esc(x.client||'—')}</strong></td><td>${jenisPill(x.jenis)}</td><td>${esc(x.name)}</td><td>${esc(x.owner||'—')}</td><td>${pill(x.status,'kkp')}</td><td style="max-width:260px;white-space:normal">${esc(x.note||'—')}</td><td><button class="action" onclick="openModal('kkp','${x.id}')">${canEdit()?'Edit':'Lihat'}</button></td><td><input type="checkbox" ${x.status==='Selesai'?'checked':''} ${x.status==='Selesai'||!canEdit()?'disabled':''} onchange="markDone('${x.id}',this)" style="width:16px;height:16px;cursor:pointer"></td></tr>`).join('');$('kkpEmpty').style.display=ks.length?'none':'block';
+let dq=($('searchDoc')?.value||'').toLowerCase(),df=$('filterDoc')?.value||'';let ds=data.dokumen.filter(x=>(x.name+' '+(x.account||'')+' '+(x.owner||'')+' '+(x.client||'')).toLowerCase().includes(dq)&&(!df||(df==='sudah')===!!x.fileName));$('docRows').innerHTML=ds.map(x=>`<tr><td><strong>${esc(x.name)}</strong></td><td>${esc(x.client||'—')}</td><td>${esc(x.account||'—')}</td><td>${esc(x.owner||'—')}</td><td>${esc(x.note||'—')}</td><td>${x.fileName?`<button class="action" onclick="openFile('${x.id}')">⬇ ${esc(x.fileName.length>24?x.fileName.slice(0,22)+'…':x.fileName)}</button>`:'<span class="pill p-amber">Belum diupload</span>'}</td><td class="editonly"><div class="actions"><button class="action" onclick="openModal('dokumen','${x.id}')">Ubah</button><button class="action del" onclick="removeItem('dokumen','${x.id}')">Hapus</button></div></td></tr>`).join('');$('docEmpty').style.display=ds.length?'none':'block'}
+function renderFollow(){let k=data.kkp.filter(x=>x.status!=='Selesai'),d=data.dokumen.filter(x=>!x.fileName),box='<div style="padding:10px 0;border-bottom:1px solid var(--line)">';$('followKkp').innerHTML=k.length?k.map(x=>`${box}<b>${esc((x.client?x.client+' · ':'')+x.name)}</b><div style="margin:5px 0">${pill(x.status,'kkp')}</div><small style="color:var(--muted)">${esc(x.owner||'Belum ditentukan')} · ${esc(x.note||'Belum ada catatan')}</small><div><button class="action editonly" onclick="gotoKkp('${x.id}')">Perbarui →</button></div></div>`).join(''):'<div class="empty">Tidak ada KKP yang perlu ditindaklanjuti.</div>';$('followDoc').innerHTML=d.length?d.map(x=>`${box}<b>${esc(x.name)}</b><div style="margin:5px 0"><span class="pill p-amber">Belum diupload</span></div><small style="color:var(--muted)">${esc(x.client||'—')} · ${esc(x.account||'—')} · ${esc(x.owner||'Belum ditentukan')} · ${esc(x.note||'Belum ada catatan')}</small><div><button class="action editonly" onclick="openModal('dokumen','${x.id}')">Upload / perbarui →</button></div></div>`).join(''):'<div class="empty">Tidak ada dokumen yang perlu ditindaklanjuti.</div>'}
+function renderAll(){renderDashboard();renderTables();renderFollow()}
+function exportData(){let blob=new Blob([JSON.stringify({namaSistem:'Digital Audit Monitoring KAP ATP',tanggalEkspor:new Date().toISOString(),...data},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='data-monitoring-audit.json';a.click();URL.revokeObjectURL(a.href);toast('Data diekspor')}
+try{me=USERS.find(x=>x.u===sessionStorage.getItem('sessKAP'))||null}catch(e){}
+applyRole();renderAll();
 </script>
 </body>
 </html>
+```[cite: 10]
+
+---
+
+### 2. `app.py`
+
+```python
+from pathlib import Path
+import streamlit as st
+
+st.set_page_config(
+    page_title="Digital Audit Monitoring | KAP ATP",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+st.markdown(
+    """
+    <style>
+        .block-container {
+            padding: 0 !important;
+            max-width: 100% !important;
+        }
+        header[data-testid="stHeader"] {
+            display: none;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+html_path = Path(__file__).parent / "index.html"
+
+if not html_path.exists():
+    st.error("File index.html tidak ditemukan di direktori yang sama dengan app.py.")
+    st.stop()
+
+st.iframe(
+    html_path.read_text(encoding="utf-8"),
+    width="100%",
+    height=980,
+)
+```[cite: 5, 10]
+
+---
+
+### 3. `requirements.txt`
+
+```text
+streamlit
